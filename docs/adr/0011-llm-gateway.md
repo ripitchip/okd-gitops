@@ -13,6 +13,12 @@ déjà installé), cluster mono-nœud, aucune autre app n'utilise le GPU.
   tous les clients (modèle local + OpenRouter), au lieu de jongler entre providers.
 * Intégration de Sure (réactivation d'`ENABLE_AI_CHATS`) laissée pour un chantier
   séparé : ici, seule l'infra (llama.cpp + LiteLLM) est posée.
+* Multi-utilisateur : SSO Keycloak sur l'UI LiteLLM, chaque utilisateur
+  provisionné automatiquement en `internal_user` à sa première connexion
+  (self-service sur sa propre clé uniquement, pas d'accès admin ni aux clés des
+  autres). La master key Vault reste la seule credential `proxy_admin`. Accès par
+  défaut limité au modèle local (`local-gemma`) : `openrouter/*` coûte réellement
+  de l'argent, à accorder utilisateur par utilisateur si besoin.
 
 ## Moteur d'inférence : llama.cpp plutôt que vLLM
 
@@ -45,10 +51,22 @@ llama.cpp et LiteLLM.
 
 ## Secrets
 
-Un seul secret Vault `llm-secrets` (`litellm-master-key`, `openrouter-api-key`),
-même motif que les autres apps. Pas de Postgres/gestion de clés virtuelles côté
-LiteLLM : une seule clé partagée suffit pour les deux consommateurs actuels
-(usage perso, Sure plus tard) — à reconsidérer si ça ne suffit plus.
+Secret Vault `llm-secrets` (`litellm-master-key`, `openrouter-api-key`,
+`db-password`, `oidc-client-secret`), même motif que les autres apps.
+`DATABASE_URL` templatée par l'ExternalSecret à partir de `db-password`, même
+motif que `sure-secrets`.
+
+## Postgres et SSO (gestion multi-utilisateur)
+
+LiteLLM ne peut pas gérer d'utilisateurs/clés virtuelles sans base de données :
+`litellm-postgres` (fresh export, même motif UID 15432 que `sure-postgres`) sert
+uniquement à ça, pas aux logs de requêtes.
+
+SSO générique OIDC (variables `GENERIC_*` de LiteLLM) sur Keycloak, client
+confidentiel `litellm` à créer à la main (même motif que Sure) :
+redirect URI `https://llm.tomlab.fr/sso/callback`. `default_internal_user_params`
+donne le rôle `internal_user` à toute nouvelle connexion SSO — aucun mapping de
+rôle Keycloak nécessaire, l'admin reste accessible uniquement via la master key.
 
 ## Réseau et DNS
 
@@ -60,11 +78,17 @@ supplémentaire. Exposé sur `llm.tomlab.fr`.
 
 ## Première installation
 
-1. Vault : `secret/llm-secrets` (`litellm-master-key`, `openrouter-api-key`) +
-   policy `llm-policy` attachée au rôle partagé `external-secrets`
-   (`platform/ai/externalsecret.yaml` a les commandes exactes).
-2. DNS : `llm.tomlab.fr`.
-3. Sync. Le premier démarrage de `llamacpp` télécharge le GGUF depuis Hugging Face
+1. Keycloak : client confidentiel `litellm`, redirect URI
+   `https://llm.tomlab.fr/sso/callback`.
+2. Vault : `secret/llm-secrets` (`litellm-master-key`, `openrouter-api-key`,
+   `db-password`, `oidc-client-secret`) + policy `llm-policy` attachée au rôle
+   partagé `external-secrets` (`platform/ai/externalsecret.yaml` a les commandes
+   exactes).
+3. DNS : `llm.tomlab.fr`.
+4. Sync. Le premier démarrage de `llamacpp` télécharge le GGUF depuis Hugging Face
    (quelques minutes selon la bande passante) avant de répondre `Healthy`.
-4. Vérifier `curl https://llm.tomlab.fr/v1/chat/completions` avec la clé LiteLLM,
+5. Vérifier `curl https://llm.tomlab.fr/v1/chat/completions` avec la clé LiteLLM,
    sur le modèle local puis sur un modèle `openrouter/*`.
+6. Vérifier la connexion via `https://llm.tomlab.fr/sso/key/generate` avec un
+   compte Keycloak : doit provisionner l'utilisateur en `internal_user` et
+   laisser créer sa propre clé.

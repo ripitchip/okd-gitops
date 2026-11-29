@@ -35,3 +35,40 @@ spec:
     requests:
       storage: 20Gi
   volumeName: llm-cache-pv-static
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: litellm-db-pv-static
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: truenas-nfs
+  mountOptions:
+    - nfsvers=4.1
+    - hard
+    - nolock
+  nfs:
+    server: "10.0.40.10"
+    path: "/mnt/data/k8s-cluster/pvc-volumes/litellm-db"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: litellm-db-pvc
+  namespace: ai
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"
+spec:
+  storageClassName: truenas-nfs
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+  volumeName: litellm-db-pv-static

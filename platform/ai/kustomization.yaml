@@ -5,6 +5,7 @@ resources:
   - scc-rbac.yaml
   - pv-pvc.yaml
   - externalsecret.yaml
+  - postgres.yaml
   - llamacpp.yaml
   - litellm.yaml
   - networkpolicy.yaml

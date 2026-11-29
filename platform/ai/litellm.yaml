@@ -1,6 +1,7 @@
 # Single OpenAI-compatible gateway in front of llama.cpp and OpenRouter (docs/adr/0011).
-# No Postgres/virtual-key management: one shared LITELLM_MASTER_KEY is enough for
-# now (personal use + Sure later).
+# Multi-user: SSO via Keycloak (postgres.yaml backs user/key storage), new users
+# auto-provisioned as internal_user (self-service own keys only, no admin access;
+# the master key stays the only proxy_admin credential).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -33,6 +34,15 @@ data:
 
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY
+      database_url: os.environ/DATABASE_URL
+
+    litellm_settings:
+      # New SSO logins auto-provision as internal_user: self-service key creation
+      # for themselves only, no admin/other-users access. Default to the free
+      # local model only -- openrouter/* costs real money, grant it per-user later.
+      default_internal_user_params:
+        user_role: internal_user
+        models: ["local-gemma"]
 ---
 apiVersion: v1
 kind: Service
@@ -90,6 +100,32 @@ spec:
                 secretKeyRef:
                   name: llm-secrets
                   key: openrouter-api-key
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: llm-secrets
+                  key: DATABASE_URL
+            - name: PROXY_BASE_URL
+              value: https://llm.tomlab.fr
+            - name: GENERIC_CLIENT_ID
+              value: litellm
+            - name: GENERIC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: llm-secrets
+                  key: oidc-client-secret
+            - name: GENERIC_AUTHORIZATION_ENDPOINT
+              value: https://auth.tomlab.fr/realms/foobarbaz/protocol/openid-connect/auth
+            - name: GENERIC_TOKEN_ENDPOINT
+              value: https://auth.tomlab.fr/realms/foobarbaz/protocol/openid-connect/token
+            - name: GENERIC_USERINFO_ENDPOINT
+              value: https://auth.tomlab.fr/realms/foobarbaz/protocol/openid-connect/userinfo
+            - name: GENERIC_SCOPE
+              value: "openid email profile"
+            - name: GENERIC_USER_ID_ATTRIBUTE
+              value: sub
+            - name: GENERIC_USER_EMAIL_ATTRIBUTE
+              value: email
           ports:
             - name: http
               containerPort: 4000
