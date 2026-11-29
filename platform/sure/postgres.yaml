@@ -1,0 +1,126 @@
+# Postgres for Sure, same shape as the gitops-argocd manifest it replaces:
+# UID 15432 kept as-is (the sure-db export is already owned by it), only the
+# permission model (sure-anyuid-chown, scc-rbac.yaml) and storage are
+# OKD-specific.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sure-postgres
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sure-postgres
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+spec:
+  selector:
+    app: sure-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sure-postgres
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "8"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sure-postgres
+  template:
+    metadata:
+      labels:
+        app: sure-postgres
+    spec:
+      serviceAccountName: sure-postgres
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 15432
+        runAsGroup: 15432
+        fsGroup: 15432
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fix-permissions
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /var/lib/postgresql/data/pgdata && chown -R 15432:15432 /var/lib/postgresql/data"]
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              add: ["CHOWN", "FOWNER"]
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      containers:
+        - name: postgres
+          image: postgres:15-alpine
+          env:
+            - name: POSTGRES_USER
+              value: sure
+            - name: POSTGRES_DB
+              value: sure
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: db-password
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+            runAsUser: 15432
+          startupProbe:
+            tcpSocket:
+              port: postgres
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: postgres
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: postgres
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: sure-db-pvc

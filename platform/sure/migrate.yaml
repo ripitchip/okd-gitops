@@ -1,0 +1,80 @@
+# Schema migrations, split into a Job rather than left to the web container's
+# boot (same reasoning as immich-migrate, ADR 0007): sync-wave 9, after
+# postgres/redis (wave 8) are healthy, before sure-web/sure-worker (10/11).
+# `bin/rails db:prepare` is the Maybe/Sure image's documented migration
+# entrypoint (docker-compose "migrate" service) -- not yet confirmed live
+# against 0.7.6, check `oc -n sure logs job/sure-migrate` on first sync.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sure-migrate
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: sure-migrate
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "9"
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      serviceAccountName: sure-migrate
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-postgres
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until nc -z sure-postgres.sure.svc.cluster.local 5432; do echo waiting for postgres; sleep 2; done
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: migrate
+          image: ghcr.io/we-promise/sure:0.7.6
+          command: ["bin/rails", "db:prepare"]
+          env:
+            - name: RAILS_ENV
+              value: production
+            - name: SELF_HOSTED
+              value: "true"
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: SECRET_KEY_BASE
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: DATABASE_URL
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

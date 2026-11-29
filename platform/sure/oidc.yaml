@@ -1,0 +1,17 @@
+# Client "sure" of Keycloak, created by hand (same pattern as immich-oidc,
+# ADR 0007): the secret is in Vault (sure-oidc, externalsecret.yaml), these
+# are the non-secret values the rest of the configuration uses. Redirect URI
+# to confirm against the omniauth-openid-connect strategy actually mounted by
+# the sure image at first install (/auth/openid_connect/callback is the gem's
+# default path, not yet confirmed against this image).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sure-oidc
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+data:
+  client-id: "sure"
+  issuer: "https://auth.tomlab.fr/realms/foobarbaz"
+  redirect-uri: "https://budget.tomlab.fr/auth/openid_connect/callback"

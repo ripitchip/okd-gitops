@@ -1,0 +1,95 @@
+# Narrow, anyuid-derived SCC, same pattern as immich-anyuid-chown /
+# navidrome-anyuid-chown (ADR 0007, 0008): anyuid forbids adding capabilities
+# (allowedCapabilities: null), and the "fix-permissions" init containers need
+# CHOWN/FOWNER to (re-)own the NFS exports reused from the old cluster
+# (gitops-argocd) at the UIDs its own manifests already used: 15432 (postgres),
+# 999 (redis), 1000 (web/worker/migrate, via the upstream Helm chart's
+# podSecurityContext). restricted-v2 (the default SCC) also rejects a fixed
+# UID outside the namespace's allocated range, which all of these pin to.
+#
+# ClusterRole, not a namespaced Role: ADR 0007 spent hours discovering a
+# namespaced Role doesn't suffice for every pod kind (Job-created pods in
+# particular) -- sure-migrate is a Job, so this matters here, not just as
+# precaution.
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: sure-anyuid-chown
+  annotations:
+    argocd.argoproj.io/sync-wave: "-20"
+allowHostDirVolumePlugin: false
+allowHostIPC: false
+allowHostNetwork: false
+allowHostPID: false
+allowHostPorts: false
+allowPrivilegeEscalation: true
+allowPrivilegedContainer: false
+allowedCapabilities:
+  - CHOWN
+  - FOWNER
+defaultAddCapabilities: null
+fsGroup:
+  type: RunAsAny
+priority: 10
+readOnlyRootFilesystem: false
+requiredDropCapabilities:
+  - MKNOD
+runAsUser:
+  type: RunAsAny
+seLinuxContext:
+  type: MustRunAs
+seccompProfiles:
+  - runtime/default
+supplementalGroups:
+  type: RunAsAny
+users: []
+volumes:
+  - configMap
+  - csi
+  - downwardAPI
+  - emptyDir
+  - ephemeral
+  - image
+  - persistentVolumeClaim
+  - projected
+  - secret
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: use-sure-scc
+  annotations:
+    argocd.argoproj.io/sync-wave: "-15"
+rules:
+  - apiGroups: ["security.openshift.io"]
+    resources: ["securitycontextconstraints"]
+    resourceNames: ["sure-anyuid-chown"]
+    verbs: ["use"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: use-sure-scc
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "-15"
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: use-sure-scc
+subjects:
+  - kind: ServiceAccount
+    name: sure-postgres
+    namespace: sure
+  - kind: ServiceAccount
+    name: sure-redis
+    namespace: sure
+  - kind: ServiceAccount
+    name: sure-web
+    namespace: sure
+  - kind: ServiceAccount
+    name: sure-worker
+    namespace: sure
+  - kind: ServiceAccount
+    name: sure-migrate
+    namespace: sure

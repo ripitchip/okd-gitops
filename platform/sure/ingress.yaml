@@ -1,0 +1,26 @@
+# Single host, no second budget.foobarbaz.fr: same simplification as the
+# other ADRs (navidrome, natel) -- that second host is unused.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: sure
+  namespace: sure
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: openshift-default
+  rules:
+    - host: budget.tomlab.fr
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sure
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - budget.tomlab.fr
+      secretName: sure-tls-cert

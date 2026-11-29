@@ -14,3 +14,4 @@ resources:
   - apps/immich.yaml
   - apps/navidrome.yaml
   - apps/natel.yaml
+  - apps/sure.yaml

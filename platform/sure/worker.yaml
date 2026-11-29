@@ -1,0 +1,117 @@
+# Background jobs. `bin/jobs` is the Maybe/Sure image's documented worker
+# entrypoint (docker-compose "worker" service) -- not yet confirmed live
+# against 0.7.6, check `oc -n sure logs deploy/sure-worker` on first sync.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sure-worker
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sure-worker
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "11"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sure-worker
+  template:
+    metadata:
+      labels:
+        app: sure-worker
+    spec:
+      serviceAccountName: sure-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-postgres
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until nc -z sure-postgres.sure.svc.cluster.local 5432; do echo waiting for postgres; sleep 2; done
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+        - name: wait-for-redis
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until nc -z sure-redis.sure.svc.cluster.local 6379; do echo waiting for redis; sleep 2; done
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: worker
+          image: ghcr.io/we-promise/sure:0.7.6
+          command: ["bin/jobs"]
+          env:
+            - name: RAILS_ENV
+              value: production
+            - name: SELF_HOSTED
+              value: "true"
+            - name: ENABLE_AI_CHATS
+              value: "false"
+            - name: APP_DOMAIN
+              value: budget.tomlab.fr
+            - name: RAILS_ASSUME_SSL
+              value: "true"
+            - name: EXCHANGE_RATE_PROVIDER
+              value: yahoo_finance
+            - name: SECURITIES_PROVIDER
+              value: yahoo_finance
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: SECRET_KEY_BASE
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: REDIS_URL
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          volumeMounts:
+            - name: storage
+              mountPath: /rails/storage
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: sure-storage-pvc

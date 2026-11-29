@@ -1,0 +1,200 @@
+# Rails web (Puma), replacing the upstream Helm chart's "web" component with
+# a plain Deployment -- same conversion as immich/navidrome: this repo pins
+# every app to its own manifests rather than an external chart (ADR 0001).
+# AI chat deliberately left out (ENABLE_AI_CHATS=false): no Ollama/`ai`
+# namespace exists on this cluster, unlike the source gitops-argocd install.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sure-web
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sure
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+spec:
+  selector:
+    app: sure-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sure-web
+  namespace: sure
+  annotations:
+    argocd.argoproj.io/sync-wave: "10"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: sure-web
+  template:
+    metadata:
+      labels:
+        app: sure-web
+    spec:
+      serviceAccountName: sure-web
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fix-permissions
+          image: busybox:1.36
+          command: ["sh", "-c", "chown -R 1000:1000 /rails/storage"]
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              add: ["CHOWN", "FOWNER"]
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: storage
+              mountPath: /rails/storage
+        - name: wait-for-postgres
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until nc -z sure-postgres.sure.svc.cluster.local 5432; do echo waiting for postgres; sleep 2; done
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+        - name: wait-for-redis
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until nc -z sure-redis.sure.svc.cluster.local 6379; do echo waiting for redis; sleep 2; done
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: web
+          image: ghcr.io/we-promise/sure:0.7.6
+          env:
+            - name: RAILS_ENV
+              value: production
+            - name: SELF_HOSTED
+              value: "true"
+            - name: ONBOARDING_STATE
+              value: "open"
+            - name: AI_DEBUG_MODE
+              value: "false"
+            - name: ENABLE_AI_CHATS
+              value: "false"
+            - name: APP_DOMAIN
+              value: budget.tomlab.fr
+            - name: RAILS_ASSUME_SSL
+              value: "true"
+            - name: WEBAUTHN_RP_ID
+              value: tomlab.fr
+            - name: WEBAUTHN_ALLOWED_ORIGINS
+              value: https://budget.tomlab.fr
+            - name: EXCHANGE_RATE_PROVIDER
+              value: yahoo_finance
+            - name: SECURITIES_PROVIDER
+              value: yahoo_finance
+            - name: OIDC_CLIENT_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: sure-oidc
+                  key: client-id
+            - name: OIDC_ISSUER
+              valueFrom:
+                configMapKeyRef:
+                  name: sure-oidc
+                  key: issuer
+            - name: OIDC_REDIRECT_URI
+              valueFrom:
+                configMapKeyRef:
+                  name: sure-oidc
+                  key: redirect-uri
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: sure-oidc
+                  key: client-secret
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: SECRET_KEY_BASE
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: sure-secrets
+                  key: REDIS_URL
+          ports:
+            - name: http
+              containerPort: 3000
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /up
+              port: http
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          volumeMounts:
+            - name: storage
+              mountPath: /rails/storage
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: sure-storage-pvc
