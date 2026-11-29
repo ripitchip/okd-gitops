@@ -4,6 +4,12 @@
 # `bin/rails db:prepare` is the Maybe/Sure image's documented migration
 # entrypoint (docker-compose "migrate" service) -- not yet confirmed live
 # against 0.7.6, check `oc -n sure logs job/sure-migrate` on first sync.
+#
+# Pod template needs `app: sure-migrate` (Job pods otherwise only get
+# job-name/controller-uid, no "app" label): networkpolicy.yaml's
+# sure-postgres policy selects on "app", so without this label the
+# wait-for-postgres init container's `nc` loops forever even though
+# postgres is Running -- confirmed live, 25+ min stuck at Init:0/1.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -24,6 +30,9 @@ metadata:
 spec:
   backoffLimit: 3
   template:
+    metadata:
+      labels:
+        app: sure-migrate
     spec:
       serviceAccountName: sure-migrate
       restartPolicy: Never
