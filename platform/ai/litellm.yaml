@@ -136,10 +136,10 @@ spec:
               drop: ["ALL"]
           resources:
             requests:
-              cpu: 100m
+              cpu: 250m
               memory: 512Mi
             limits:
-              cpu: "1"
+              cpu: "2"
               memory: 2Gi
           volumeMounts:
             - name: config
@@ -155,6 +155,8 @@ spec:
               path: /health/liveliness
               port: http
             periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 5
       volumes:
         - name: config
           configMap:
