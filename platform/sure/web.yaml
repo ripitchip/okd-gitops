@@ -3,6 +3,10 @@
 # every app to its own manifests rather than an external chart (ADR 0001).
 # AI chat deliberately left out (ENABLE_AI_CHATS=false): no Ollama/`ai`
 # namespace exists on this cluster, unlike the source gitops-argocd install.
+# OIDC_* all come from sure-secrets (externalsecret.yaml), not a separate
+# ConfigMap/Secret: the live Vault secret/sure-secrets already bundles the
+# OIDC keys alongside db/redis/rails ones, confirmed against its actual
+# content rather than assumed from the immich-oidc split pattern.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -126,24 +130,24 @@ spec:
               value: yahoo_finance
             - name: OIDC_CLIENT_ID
               valueFrom:
-                configMapKeyRef:
-                  name: sure-oidc
-                  key: client-id
+                secretKeyRef:
+                  name: sure-secrets
+                  key: OIDC_CLIENT_ID
             - name: OIDC_ISSUER
               valueFrom:
-                configMapKeyRef:
-                  name: sure-oidc
-                  key: issuer
+                secretKeyRef:
+                  name: sure-secrets
+                  key: OIDC_ISSUER
             - name: OIDC_REDIRECT_URI
               valueFrom:
-                configMapKeyRef:
-                  name: sure-oidc
-                  key: redirect-uri
+                secretKeyRef:
+                  name: sure-secrets
+                  key: OIDC_REDIRECT_URI
             - name: OIDC_CLIENT_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: sure-oidc
-                  key: client-secret
+                  name: sure-secrets
+                  key: OIDC_CLIENT_SECRET
             - name: SECRET_KEY_BASE
               valueFrom:
                 secretKeyRef:

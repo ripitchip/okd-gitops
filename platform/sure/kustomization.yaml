@@ -4,7 +4,6 @@ resources:
   - namespace.yaml
   - scc-rbac.yaml
   - pv-pvc.yaml
-  - oidc.yaml
   - externalsecret.yaml
   - postgres.yaml
   - redis.yaml
