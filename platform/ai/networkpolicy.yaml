@@ -1,0 +1,21 @@
+# llamacpp restricted to litellm only, same pattern as sure/navidrome's backends.
+# litellm itself gets no restrictive policy (entry point, like sure/immich's web Service).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llamacpp
+  namespace: ai
+spec:
+  podSelector:
+    matchLabels:
+      app: llamacpp
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: litellm
+      ports:
+        - port: 8080
+          protocol: TCP

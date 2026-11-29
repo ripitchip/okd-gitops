@@ -1,0 +1,26 @@
+# Sync-wave 12: after the Service exists (see sure/ingress.yaml, docs/adr/0010 for why).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: litellm
+  namespace: ai
+  annotations:
+    argocd.argoproj.io/sync-wave: "12"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: openshift-default
+  tls:
+    - hosts:
+        - llm.tomlab.fr
+      secretName: litellm-tls-cert
+  rules:
+    - host: "llm.tomlab.fr"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: litellm
+                port:
+                  number: 4000
