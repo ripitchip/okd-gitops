@@ -1,5 +1,13 @@
 # converted to a Route automatically (openshift.io/ingress-to-route), which also
 # syncs the cert-manager-issued secret into the Route's TLS fields
+#
+# auth.foobarbaz.fr dropped: with KC_HOSTNAME_STRICT=false (keycloak.yaml),
+# serving Keycloak on two hostnames let it mint tokens with an issuer
+# matching whichever host the request came in on, instead of always
+# KC_HOSTNAME -- a stale refresh token minted via auth.foobarbaz.fr later
+# failed validation against auth.tomlab.fr ("Invalid token issuer",
+# confirmed live in Keycloak's own event log, OpenCloudAndroid client).
+# Single host removes the alias that could produce that other issuer.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -13,20 +21,9 @@ spec:
   tls:
     - hosts:
         - auth.tomlab.fr
-        - auth.foobarbaz.fr
       secretName: keycloak-tls-cert
   rules:
     - host: "auth.tomlab.fr"
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: keycloak
-                port:
-                  number: 8080
-    - host: "auth.foobarbaz.fr"
       http:
         paths:
           - path: /
