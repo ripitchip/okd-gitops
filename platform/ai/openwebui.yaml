@@ -121,11 +121,19 @@ spec:
                 secretKeyRef:
                   name: llm-secrets
                   key: webui-oidc-client-secret
+            - name: ENABLE_OAUTH_ROLE_MANAGEMENT
+              value: "true"
+            - name: OAUTH_ROLES_CLAIM
+              value: groups
+            - name: OAUTH_ALLOWED_ROLES
+              value: "user,openwebui-admin"
+            - name: OAUTH_ADMIN_ROLES
+              value: openwebui-admin
             - name: ENABLE_OLLAMA_API
               value: "false"
-            - name: OPENAI_API_BASE_URL
+            - name: OPENAI_API_BASE_URLS
               value: http://litellm.ai.svc.cluster.local:4000/v1
-            - name: OPENAI_API_KEY
+            - name: OPENAI_API_KEYS
               valueFrom:
                 secretKeyRef:
                   name: llm-secrets
