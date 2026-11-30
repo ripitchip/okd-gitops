@@ -1,0 +1,161 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cloudreve
+  namespace: cloudreve
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cloudreve
+  namespace: cloudreve
+  annotations:
+    argocd.argoproj.io/sync-wave: "7"
+spec:
+  selector:
+    app: cloudreve
+  ports:
+    - name: http
+      port: 5212
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudreve
+  namespace: cloudreve
+  annotations:
+    argocd.argoproj.io/sync-wave: "9"
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cloudreve
+  template:
+    metadata:
+      labels:
+        app: cloudreve
+    spec:
+      serviceAccountName: cloudreve
+      imagePullSecrets:
+        - name: cloudreve-registry-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 13010
+        runAsGroup: 13010
+        fsGroup: 13010
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fix-permissions
+          image: busybox:1.36
+          command:
+            [
+              "sh",
+              "-c",
+              "chown -R 13010:13010 /cloudreve/uploads /cloudreve/data",
+            ]
+          securityContext:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              add: ["CHOWN", "FOWNER"]
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+          volumeMounts:
+            - name: cloudreve-data
+              mountPath: /cloudreve/uploads
+              subPath: uploads
+            - name: cloudreve-data
+              mountPath: /cloudreve/data
+              subPath: data
+        - name: wait-for-postgres
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - until nc -z cloudreve-postgres.cloudreve.svc.cluster.local 5432; do echo waiting for postgres; sleep 2; done
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 13010
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 128Mi
+      containers:
+        - name: cloudreve
+          image: release.cloudreve.org/cloudreve/pro:4.19.1
+          ports:
+            - name: http
+              containerPort: 5212
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cloudreve-secrets
+                  key: DB_PASSWORD
+            - name: CR_LICENSE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cloudreve-secrets
+                  key: CR_LICENSE_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            runAsNonRoot: true
+            runAsUser: 13010
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          volumeMounts:
+            - name: cloudreve-data
+              mountPath: /cloudreve/uploads
+              subPath: uploads
+            - name: cloudreve-data
+              mountPath: /cloudreve/data
+              subPath: data
+            - name: cloudreve-config
+              mountPath: /cloudreve/data/conf.ini
+              subPath: conf.ini
+      volumes:
+        - name: cloudreve-data
+          persistentVolumeClaim:
+            claimName: cloudreve-data-pvc
+        - name: cloudreve-config
+          secret:
+            secretName: cloudreve-secrets

@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cloudreve-postgres
+  namespace: cloudreve
+spec:
+  podSelector:
+    matchLabels:
+      app: cloudreve-postgres
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: cloudreve
+      ports:
+        - port: 5432
+          protocol: TCP
