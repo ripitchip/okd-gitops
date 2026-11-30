@@ -31,6 +31,49 @@ data:
         litellm_params:
           model: "openrouter/*"
           api_key: os.environ/OPENROUTER_API_KEY
+      # Explicit entries so these show up in /v1/models and /model/info --
+      # the openrouter/* wildcard above routes them fine but doesn't list them.
+      # Top OpenRouter leaderboard models as of 2026-11-30.
+      - model_name: deepseek-v4.1-flash
+        litellm_params:
+          model: openrouter/deepseek/deepseek-v4.1-flash
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: deepseek-v4.1-flash-1017
+        litellm_params:
+          model: openrouter/deepseek/deepseek-v4.1-flash-1017
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: hy4-flash
+        litellm_params:
+          model: openrouter/tencent/hy4-flash
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: glm-5.3-flash
+        litellm_params:
+          model: openrouter/z-ai/glm-5.3-flash
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: glm-5.3
+        litellm_params:
+          model: openrouter/z-ai/glm-5.3
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: gpt-6-luna
+        litellm_params:
+          model: openrouter/openai/gpt-6-luna
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: claude-opus-5.5
+        litellm_params:
+          model: openrouter/anthropic/claude-opus-5.5
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: minimax-m3.1-flash
+        litellm_params:
+          model: openrouter/minimax/minimax-m3.1-flash
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: kimi-k3.1-pro
+        litellm_params:
+          model: openrouter/moonshotai/kimi-k3.1-pro
+          api_key: os.environ/OPENROUTER_API_KEY
+      - model_name: nemotron-3-ultra-free
+        litellm_params:
+          model: openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
+          api_key: os.environ/OPENROUTER_API_KEY
 
     general_settings:
       master_key: os.environ/LITELLM_MASTER_KEY
