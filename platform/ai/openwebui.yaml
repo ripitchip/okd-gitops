@@ -129,6 +129,8 @@ spec:
               value: "user,openwebui-admin"
             - name: OAUTH_ADMIN_ROLES
               value: openwebui-admin
+            - name: BYPASS_MODEL_ACCESS_CONTROL
+              value: "true"
             - name: ENABLE_OLLAMA_API
               value: "false"
             - name: OPENAI_API_BASE_URLS
