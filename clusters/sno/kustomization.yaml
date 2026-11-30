@@ -16,3 +16,4 @@ resources:
   - apps/natel.yaml
   - apps/sure.yaml
   - apps/ai.yaml
+  - apps/cloudreve.yaml
