@@ -126,6 +126,8 @@ spec:
               value: sub
             - name: GENERIC_USER_EMAIL_ATTRIBUTE
               value: email
+            - name: GENERIC_USER_ROLE_ATTRIBUTE
+              value: litellm_role
           ports:
             - name: http
               containerPort: 4000
