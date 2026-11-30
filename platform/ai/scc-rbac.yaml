@@ -76,3 +76,6 @@ subjects:
   - kind: ServiceAccount
     name: litellm-postgres
     namespace: ai
+  - kind: ServiceAccount
+    name: openwebui
+    namespace: ai

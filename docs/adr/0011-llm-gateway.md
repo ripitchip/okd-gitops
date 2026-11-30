@@ -92,3 +92,57 @@ supplémentaire. Exposé sur `llm.tomlab.fr`.
 6. Vérifier la connexion via `https://llm.tomlab.fr/sso/key/generate` avec un
    compte Keycloak : doit provisionner l'utilisateur en `internal_user` et
    laisser créer sa propre clé.
+
+## Open WebUI (front de chat)
+
+Frontend de chat devant LiteLLM (`platform/ai/openwebui.yaml`), même namespace
+`ai`. Pas une nouvelle app isolée : complète le gateway LLM existant, d'où
+l'extension de cet ADR plutôt qu'un nouveau numéro.
+
+* **Stockage** : PVC dédiée (`openwebui-data-pvc`, `/app/backend/data`, SQLite
+  interne) plutôt qu'un partage de `litellm-postgres` — créer une seconde base
+  dans une instance Postgres déjà initialisée demande une étape manuelle
+  (`CREATE DATABASE`), alors qu'une PVC fraîche suit le même motif que
+  `llm-cache-pvc`/`litellm-db-pvc`. UID 1000, même `ai-anyuid-chown` que
+  litellm/llamacpp.
+* **Connexion à LiteLLM** : `OPENAI_API_BASE_URL` vers
+  `http://litellm.ai.svc.cluster.local:4000/v1`, avec une clé virtuelle LiteLLM
+  **dédiée** (`webui-litellm-key`), pas la master key — cohérent avec le motif
+  self-service de LiteLLM (ci-dessus) : cette clé reste limitée à `local-gemma`
+  par défaut, exactement comme un utilisateur `internal_user` ordinaire. À créer
+  à la main via `POST /key/generate` (master key) ou l'UI `llm.tomlab.fr`.
+* **SSO** : Keycloak comme LiteLLM, mais client Keycloak séparé (`openwebui`,
+  pas `litellm`) et login local **non désactivé** : `ENABLE_SIGNUP=false`
+  (plus de nouveaux comptes locaux) mais `ENABLE_LOGIN_FORM=true`, avec un
+  compte admin de bootstrap (`WEBUI_ADMIN_EMAIL`/`WEBUI_ADMIN_PASSWORD`,
+  créé uniquement si aucun utilisateur n'existe encore). Évite la complexité
+  d'un mapping de rôle Keycloak (`OAUTH_ROLES_CLAIM`/`OAUTH_ADMIN_ROLES`) juste
+  pour obtenir un admin : les utilisateurs SSO arrivent en rôle `user` simple
+  (`DEFAULT_USER_ROLE`).
+* **`ENABLE_PERSISTENT_CONFIG=false`** : sans ça, Open WebUI écrit certains
+  réglages (`WEBUI_URL`, `DEFAULT_USER_ROLE`, `ENABLE_LOGIN_FORM`,
+  `ENABLE_SIGNUP`...) en base au premier démarrage puis ignore silencieusement
+  tout changement ultérieur de ces variables d'env -- incompatible avec GitOps
+  (Argo CD ne pourrait plus faire évoluer la config via le repo). Forcé à
+  `false` pour que les variables d'environnement restent la seule source de
+  vérité, resync après resync.
+* **`wait-for-litellm`** : init container `nc`, même motif que
+  `sure/web.yaml` -- évite un crash/health-check flaky si `litellm` n'est pas
+  encore prêt au premier démarrage du Deployment (sync-wave 9, après
+  litellm/llamacpp à l'onde 8).
+* **DNS** : `chat.tomlab.fr`, Ingress à l'onde 12 (même raison que
+  `litellm`/`sure`).
+
+### Première installation (Open WebUI)
+
+1. Keycloak : client confidentiel `openwebui`, redirect URI
+   `https://chat.tomlab.fr/oauth/oidc/callback`.
+2. LiteLLM : générer une clé virtuelle dédiée (`webui-litellm-key`) limitée à
+   `local-gemma`, via `POST https://llm.tomlab.fr/key/generate` (master key) ou
+   l'UI admin.
+3. Vault : ajouter à `secret/llm-secrets` (commandes exactes dans
+   `platform/ai/externalsecret.yaml`) : `webui-secret-key`,
+   `webui-admin-email`, `webui-admin-password`, `webui-oidc-client-secret`,
+   `webui-litellm-key`.
+4. DNS : `chat.tomlab.fr`.
+5. Sync, se connecter en admin de bootstrap ou via le bouton Keycloak.

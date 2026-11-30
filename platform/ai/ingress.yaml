@@ -24,3 +24,29 @@ spec:
                 name: litellm
                 port:
                   number: 4000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: openwebui
+  namespace: ai
+  annotations:
+    argocd.argoproj.io/sync-wave: "12"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: openshift-default
+  tls:
+    - hosts:
+        - chat.tomlab.fr
+      secretName: openwebui-tls-cert
+  rules:
+    - host: "chat.tomlab.fr"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: openwebui
+                port:
+                  number: 8080

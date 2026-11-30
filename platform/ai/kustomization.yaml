@@ -8,5 +8,6 @@ resources:
   - postgres.yaml
   - llamacpp.yaml
   - litellm.yaml
+  - openwebui.yaml
   - networkpolicy.yaml
   - ingress.yaml
